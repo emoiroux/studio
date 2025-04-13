@@ -3,14 +3,50 @@
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {useState} from 'react';
+import {useToast} from "@/hooks/use-toast";
+import {useDatabase} from "@/contexts/firebase-context";
+import {useRouter} from "next/navigation";
 
 const NewQuestionnairePage = () => {
   const [title, setTitle] = useState('');
+  const { toast } = useToast()
+    const { database } = useDatabase();
+    const router = useRouter();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Handle form submission logic here
-    console.log('Form submitted with title:', title);
+
+    if (!database) {
+      toast({
+        variant: 'destructive',
+        title: 'Database Error',
+        description: 'Firebase database is not initialized.',
+      });
+      return;
+    }
+
+    try {
+      const questionnaireRef = database.ref('questionnaires').push();
+      await questionnaireRef.set({
+        title: title,
+        // You can add more fields here as needed, like questions array
+      });
+
+      toast({
+        title: 'Success',
+        description: 'Questionnaire created successfully!',
+      });
+
+            router.push('/questionnaires');
+
+    } catch (error: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Failed to create questionnaire: ' + error.message,
+      });
+      console.error("Error creating questionnaire:", error);
+    }
   };
 
   return (
