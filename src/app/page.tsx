@@ -18,6 +18,7 @@ import { Home, Shield, Star } from "lucide-react";
 import { LucideIcon } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import React from "react"; // Import React
+import Link from 'next/link';
 
 interface SidebarItemProps {
   label: string;
@@ -27,10 +28,10 @@ interface SidebarItemProps {
 
 const SidebarItem = ({ label, icon, href }: SidebarItemProps) => (
   <SidebarMenuItem>
-    <SidebarMenuButton href={href}>
+    <Link href={href} className="flex items-center gap-2 p-2 rounded-md hover:bg-accent hover:text-accent-foreground">
       {React.createElement(icon)}
       <span>{label}</span>
-    </SidebarMenuButton>
+    </Link>
   </SidebarMenuItem>
 );
 
