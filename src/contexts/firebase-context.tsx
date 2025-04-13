@@ -40,10 +40,22 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({ children }) 
       return;
     }
 
+    if (!firebaseConfig.databaseURL) {
+        console.warn('Firebase database URL is missing. Ensure your .env file is correctly configured.');
+        return;
+    }
+
     try {
       const initializedApp = initializeApp(firebaseConfig);
       setApp(initializedApp);
-      setDatabase(getDatabase(initializedApp));
+      
+      // Ensure the database URL starts with "https://"
+      let databaseURL = firebaseConfig.databaseURL;
+      if (!databaseURL.startsWith("https://")) {
+        databaseURL = "https://" + databaseURL;
+      }
+      
+      setDatabase(getDatabase(initializedApp, databaseURL));
     } catch (error) {
       console.error("Firebase initialization error:", error);
     }
