@@ -1,3 +1,4 @@
+'use client';
 
 import {
   Sidebar,
@@ -13,9 +14,10 @@ import {
   SidebarSeparator,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { Home, LucideIcon, Shield, Star } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Home, Shield, Star } from "lucide-react";
+import { LucideIcon } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import React from "react"; // Import React
 
 interface SidebarItemProps {
   label: string;
@@ -26,13 +28,13 @@ interface SidebarItemProps {
 const SidebarItem = ({ label, icon, href }: SidebarItemProps) => (
   <SidebarMenuItem>
     <SidebarMenuButton href={href}>
-      {icon}
+      {React.createElement(icon)}
       <span>{label}</span>
     </SidebarMenuButton>
   </SidebarMenuItem>
 );
 
-export default function Home() {
+export default function HomePage() {
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon">
