@@ -14,7 +14,7 @@ import {
   SidebarSeparator,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { Home, Shield, Star } from "lucide-react";
+import { Bluetooth, Home, Shield, Star } from "lucide-react";
 import { LucideIcon } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import React from "react"; // Import React
@@ -55,6 +55,13 @@ export default function HomePage() {
             <SidebarMenu>
               <SidebarItem label="New Questionnaire" icon={Star} href="/questionnaires/new" />
               <SidebarItem label="View Questionnaires" icon={Shield} href="/questionnaires" />
+            </SidebarMenu>
+          </SidebarGroup>
+          <SidebarSeparator />
+          <SidebarGroup>
+            <SidebarGroupLabel>Devices</SidebarGroupLabel>
+            <SidebarMenu>
+              <SidebarItem label="Contrôle BLE" icon={Bluetooth} href="/ble" />
             </SidebarMenu>
           </SidebarGroup>
         </SidebarContent>
