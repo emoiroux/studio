@@ -2,7 +2,8 @@
 
 A minimal Age-of-Empires-style multiplayer RTS running in the browser, built
 to demonstrate the core technique real RTS games use for multiplayer:
-**deterministic lockstep**.
+**deterministic lockstep** — plus the two systems that make it feel like an
+RTS: a gathering economy and fog of war.
 
 ## How to run
 
@@ -16,9 +17,11 @@ two machines pointing at the same relay). The game starts as soon as both
 players are in the room.
 
 - **Left-drag / click** — select your units
-- **Right-click** — move selected units
-- **K / A** (or the buttons) — spawn a Knight (60g) / Archer (40g) at your
-  Town Center; gold trickles in automatically
+- **Right-click** — move selected units; right-click a **gold mine** (yellow
+  diamond) or **tree** (green circle) with villagers selected to gather.
+  Villagers carry loads of 10 back to your Town Center and deposit them.
+- **V / K / A** (or the buttons) — spawn a Villager (30 gold), Knight
+  (60 gold) or Archer (40 wood) at your Town Center
 - **Win** by destroying the enemy Town Center
 
 To point the client at a remote relay, set `NEXT_PUBLIC_RTS_WS`
@@ -59,27 +62,47 @@ forever while exchanging only a few bytes per tick.
   mismatch. One un-hashed divergence anywhere and the players silently play
   two different games — this is the classic failure mode of lockstep RTS.
 
+### Economy
+
+The map spawns mirrored resource nodes (gold mines and tree clusters) so
+both players get equal access. Villagers walk to a node, gather 1 resource
+every 2 ticks up to a carry capacity of 10, walk home, and deposit. When a
+node runs dry they automatically retarget the nearest node of the same kind
+within 6 tiles. A tiny trickle (1 gold / 10 ticks) prevents a player with no
+villagers and no gold from being hard-locked.
+
+### Fog of war
+
+Each of your units reveals tiles within its line of sight; unexplored tiles
+are black, explored-but-unseen tiles are dimmed and enemy units in them are
+hidden (resource nodes stay visible once explored, like AoE). Note this is
+*client-side rendering only*: in a lockstep architecture every client runs
+the full simulation, so a modified client can always reveal the map —
+maphacks are inherent to lockstep, which is why real RTS games fight them
+with detection rather than prevention.
+
 ### Rendering
 
 The sim runs at 10 ticks/second; the canvas renders at 60fps by
-interpolating unit positions between the previous and current tick.
+interpolating unit positions between the previous and current tick. The fog
+overlay is baked to an offscreen canvas once per tick.
 
 ## Deliberate limitations (this is a prototype)
 
 - No pathfinding — units walk straight lines with a simple pairwise
   separation pass (real RTS group movement is one of the hardest parts).
-- No fog of war, no reconnect/resume, no spectators, no replays.
+- No reconnect/resume, no spectators, no replays.
 - The relay trusts command *shape* (it stamps the authenticated player id so
-  ownership can't be spoofed, and the sim validates affordability/ownership),
-  but a lockstep client always knows full map state — maphacks are inherent
-  to the architecture.
+  ownership can't be spoofed, and the sim validates affordability/ownership).
 - Rooms are exactly 2 players and die when either player leaves.
 - The relay is a single Node process; production would want one room per
   Durable Object / process with health checks.
 
 ## Tested
 
-- Two independent sim instances fed the same command log stay bit-identical
-  for a full game through to a win condition.
-- Two real WebSocket clients through the relay complete 120 ticks with
-  matching state hashes and no desync report.
+- Two independent sim instances fed the same command log — including
+  gathering, deposits, and unit production — stay bit-identical for a full
+  ~2000-tick game through to a win condition, with 800 gold mined.
+- Two real WebSocket clients through the relay complete 120 ticks (with
+  gather/move/spawn commands) with matching state hashes and no desync
+  report.

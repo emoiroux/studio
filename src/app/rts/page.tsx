@@ -5,12 +5,14 @@
  *
  * How to play: run the relay (`npm run rts:server`) and the dev server, then
  * open /rts?room=<name> in two browser windows. Left-drag to select units,
- * right-click to move, K/A (or the buttons) to spawn units at your Town
- * Center. Destroy the enemy Town Center to win.
+ * right-click to move (or to gather, when villagers are selected and you
+ * click a gold mine or tree), V/K/A (or the buttons) to spawn units at your
+ * Town Center. Destroy the enemy Town Center to win.
  *
  * The page only sends commands to the relay; the actual game runs in the
  * shared deterministic simulation (src/lib/rts/sim.ts) that both clients
- * execute in lockstep.
+ * execute in lockstep. Fog of war is client-side rendering only — in a
+ * lockstep architecture every client necessarily has full state.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -22,12 +24,15 @@ import {
   initGame,
   MAP_H,
   MAP_W,
+  NODE_AMOUNT,
+  NODE_RADIUS,
   STATS,
   SYNC_INTERVAL,
   TICK_MS,
   type Command,
   type GameState,
   type PlayerId,
+  type SpawnableKind,
   type Unit,
 } from '@/lib/rts/sim';
 import type { ServerMessage } from '@/lib/rts/protocol';
@@ -56,9 +61,12 @@ export default function RtsPage() {
   const myIdRef = useRef<PlayerId>(0);
   const selectionRef = useRef<Set<number>>(new Set());
   const dragRef = useRef<Drag | null>(null);
+  // Fog of war, per tile: 0 = unexplored, 1 = explored, 2 = currently visible.
+  const fogRef = useRef<Uint8Array>(new Uint8Array(MAP_W * MAP_H));
+  const fogCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [status, setStatus] = useState('Connecting to relay…');
-  const [gold, setGold] = useState(0);
+  const [bank, setBank] = useState<[number, number]>([0, 0]);
   const [myId, setMyId] = useState<PlayerId | null>(null);
   const [winner, setWinner] = useState<-1 | PlayerId>(-1);
   const [room, setRoom] = useState('default');
@@ -70,7 +78,56 @@ export default function RtsPage() {
     }
   };
 
-  const spawn = (kind: 'knight' | 'archer') => sendCmd({ t: 'spawn', kind });
+  const spawn = (kind: SpawnableKind) => sendCmd({ t: 'spawn', kind });
+
+  /** Recompute visibility from my units' line of sight, then bake the fog
+   * overlay into an offscreen canvas (once per sim tick, not per frame). */
+  const updateFog = (s: GameState) => {
+    const fog = fogRef.current;
+    for (let i = 0; i < fog.length; i++) if (fog[i] === 2) fog[i] = 1;
+    for (const u of s.units) {
+      if (u.owner !== myIdRef.current) continue;
+      const los = STATS[u.kind].los;
+      const cx = Math.floor(u.x / FP);
+      const cy = Math.floor(u.y / FP);
+      for (let ty = Math.max(0, cy - los); ty <= Math.min(MAP_H - 1, cy + los); ty++) {
+        for (let tx = Math.max(0, cx - los); tx <= Math.min(MAP_W - 1, cx + los); tx++) {
+          const dx = tx - cx;
+          const dy = ty - cy;
+          if (dx * dx + dy * dy <= los * los) fog[ty * MAP_W + tx] = 2;
+        }
+      }
+    }
+    let off = fogCanvasRef.current;
+    if (!off) {
+      off = document.createElement('canvas');
+      off.width = CANVAS_W;
+      off.height = CANVAS_H;
+      fogCanvasRef.current = off;
+    }
+    const fctx = off.getContext('2d')!;
+    fctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+    for (let ty = 0; ty < MAP_H; ty++) {
+      for (let tx = 0; tx < MAP_W; tx++) {
+        const v = fog[ty * MAP_W + tx];
+        if (v === 2) continue;
+        fctx.fillStyle = v === 0 ? 'rgba(0,0,0,0.92)' : 'rgba(0,0,0,0.5)';
+        fctx.fillRect(tx * PX_PER_TILE, ty * PX_PER_TILE, PX_PER_TILE, PX_PER_TILE);
+      }
+    }
+  };
+
+  const tileVisible = (x: number, y: number) => {
+    const tx = Math.floor(x / FP);
+    const ty = Math.floor(y / FP);
+    return fogRef.current[ty * MAP_W + tx] === 2;
+  };
+
+  const tileExplored = (x: number, y: number) => {
+    const tx = Math.floor(x / FP);
+    const ty = Math.floor(y / FP);
+    return fogRef.current[ty * MAP_W + tx] >= 1;
+  };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -95,6 +152,8 @@ export default function RtsPage() {
       } else if (msg.type === 'start') {
         stateRef.current = initGame(msg.seed);
         prevPosRef.current = new Map();
+        fogRef.current = new Uint8Array(MAP_W * MAP_H);
+        updateFog(stateRef.current);
         lastTickAtRef.current = performance.now();
         setStatus('Fight! Destroy the enemy Town Center.');
       } else if (msg.type === 'tick') {
@@ -104,11 +163,12 @@ export default function RtsPage() {
         for (const u of s.units) prev.set(u.id, { x: u.x, y: u.y });
         prevPosRef.current = prev;
         applyTick(s, msg.cmds);
+        updateFog(s);
         lastTickAtRef.current = performance.now();
         if (s.tick % SYNC_INTERVAL === 0) {
           ws.send(JSON.stringify({ type: 'hash', tick: s.tick, hash: hashState(s) }));
         }
-        setGold(s.gold[myIdRef.current]);
+        setBank([...s.res[myIdRef.current]]);
         if (s.winner !== -1) {
           setWinner(s.winner);
           setStatus(s.winner === myIdRef.current ? 'Victory!' : 'Defeat.');
@@ -123,6 +183,7 @@ export default function RtsPage() {
     };
 
     return () => ws.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Render loop: interpolates unit positions between the last two sim ticks
@@ -157,7 +218,34 @@ export default function RtsPage() {
         const alpha = Math.min(1, (performance.now() - lastTickAtRef.current) / TICK_MS);
         const sel = selectionRef.current;
 
+        // Resource nodes (remembered once explored, like AoE).
+        for (const nd of s.nodes) {
+          if (!tileExplored(nd.x, nd.y)) continue;
+          const x = fpToPx(nd.x);
+          const y = fpToPx(nd.y);
+          const r = fpToPx(NODE_RADIUS[nd.kind]);
+          ctx.globalAlpha = 0.45 + 0.55 * (nd.amount / NODE_AMOUNT[nd.kind]);
+          if (nd.kind === 'mine') {
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath();
+            ctx.moveTo(x, y - r);
+            ctx.lineTo(x + r, y);
+            ctx.lineTo(x, y + r);
+            ctx.lineTo(x - r, y);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.fillStyle = '#15803d';
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+
         for (const u of s.units) {
+          // Enemy units are hidden unless a friendly unit currently sees them.
+          if (u.owner !== myIdRef.current && !tileVisible(u.x, u.y)) continue;
           const prev = prevPosRef.current.get(u.id) || u;
           const x = fpToPx(prev.x + (u.x - prev.x) * alpha);
           const y = fpToPx(prev.y + (u.y - prev.y) * alpha);
@@ -187,6 +275,14 @@ export default function RtsPage() {
               ctx.beginPath();
               ctx.arc(x, y, r * 0.4, 0, Math.PI * 2);
               ctx.fill();
+            } else if (u.kind === 'villager') {
+              // Carried resources shown as a dot in the resource's color.
+              if (u.carry > 0) {
+                ctx.fillStyle = u.carryRes === 0 ? '#fbbf24' : '#15803d';
+                ctx.beginPath();
+                ctx.arc(x + r * 0.7, y - r * 0.7, 3, 0, Math.PI * 2);
+                ctx.fill();
+              }
             }
           }
 
@@ -199,6 +295,9 @@ export default function RtsPage() {
             ctx.fillRect(x - w / 2, y - r - 7, (w * u.hp) / maxHp, 4);
           }
         }
+
+        const fog = fogCanvasRef.current;
+        if (fog) ctx.drawImage(fog, 0, 0);
       }
 
       const drag = dragRef.current;
@@ -220,8 +319,10 @@ export default function RtsPage() {
   // Keyboard spawn shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'k' || e.key === 'K') spawn('knight');
-      if (e.key === 'a' || e.key === 'A') spawn('archer');
+      const k = e.key.toLowerCase();
+      if (k === 'v') spawn('villager');
+      if (k === 'k') spawn('knight');
+      if (k === 'a') spawn('archer');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -290,10 +391,36 @@ export default function RtsPage() {
 
   const onContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
-    const ids = [...selectionRef.current];
-    if (ids.length === 0) return;
+    const s = stateRef.current;
+    const sel = selectionRef.current;
+    if (!s || sel.size === 0) return;
     const p = canvasPoint(e);
-    sendCmd({ t: 'move', ids, x: pxToFp(p.x), y: pxToFp(p.y) });
+    const fx = pxToFp(p.x);
+    const fy = pxToFp(p.y);
+
+    // Clicked on an explored resource node? Villagers gather, others move.
+    let nodeId = -1;
+    for (const nd of s.nodes) {
+      if (!tileExplored(nd.x, nd.y)) continue;
+      const r = fpToPx(NODE_RADIUS[nd.kind]) + 4;
+      if (Math.hypot(fpToPx(nd.x) - p.x, fpToPx(nd.y) - p.y) <= r) {
+        nodeId = nd.id;
+        break;
+      }
+    }
+
+    const villagers: number[] = [];
+    const others: number[] = [];
+    for (const u of s.units) {
+      if (!sel.has(u.id)) continue;
+      (u.kind === 'villager' ? villagers : others).push(u.id);
+    }
+    if (nodeId !== -1 && villagers.length > 0) {
+      sendCmd({ t: 'gather', ids: villagers, nodeId });
+      if (others.length > 0) sendCmd({ t: 'move', ids: others, x: fx, y: fy });
+    } else {
+      sendCmd({ t: 'move', ids: [...villagers, ...others], x: fx, y: fy });
+    }
   };
 
   return (
@@ -303,7 +430,7 @@ export default function RtsPage() {
         <span className="text-zinc-400 text-sm font-normal">room: {room}</span>
       </h1>
 
-      <div className="flex items-center gap-4 text-sm">
+      <div className="flex flex-wrap items-center justify-center gap-4 text-sm">
         {myId !== null && (
           <span className="flex items-center gap-1.5">
             You are
@@ -314,20 +441,28 @@ export default function RtsPage() {
             player {myId + 1}
           </span>
         )}
-        <span className="text-amber-400 font-mono">gold: {gold}</span>
+        <span className="text-amber-400 font-mono">gold: {bank[0]}</span>
+        <span className="text-green-500 font-mono">wood: {bank[1]}</span>
         <button
           className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40"
-          disabled={gold < COST.knight || winner !== -1}
-          onClick={() => spawn('knight')}
+          disabled={bank[0] < COST.villager[0] || winner !== -1}
+          onClick={() => spawn('villager')}
         >
-          Knight [K] — {COST.knight}g
+          Villager [V] — {COST.villager[0]}g
         </button>
         <button
           className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40"
-          disabled={gold < COST.archer || winner !== -1}
+          disabled={bank[0] < COST.knight[0] || winner !== -1}
+          onClick={() => spawn('knight')}
+        >
+          Knight [K] — {COST.knight[0]}g
+        </button>
+        <button
+          className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40"
+          disabled={bank[1] < COST.archer[1] || winner !== -1}
           onClick={() => spawn('archer')}
         >
-          Archer [A] — {COST.archer}g
+          Archer [A] — {COST.archer[1]}w
         </button>
       </div>
 
@@ -345,11 +480,13 @@ export default function RtsPage() {
       />
 
       <p className="text-xs text-zinc-500 max-w-2xl text-center">
-        Left-drag to select your units, right-click to move them. Units
-        auto-attack nearby enemies. Gold trickles in over time — spend it on
-        knights (melee) and archers (ranged). Destroy the enemy Town Center to
-        win. Open this page in a second window with the same ?room= to play
-        against yourself.
+        Left-drag to select units, right-click to move. Right-click a gold mine
+        (yellow diamond) or tree (green circle) with villagers selected to
+        gather — they carry loads back to your Town Center. Knights cost gold,
+        archers cost wood. Units auto-attack nearby enemies; fog of war hides
+        what your units can&apos;t see. Destroy the enemy Town Center to win.
+        Open this page in a second window with the same ?room= to play against
+        yourself.
       </p>
     </main>
   );
