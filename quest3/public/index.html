@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Quest 3 — navigateur vidéo 3D</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>🥽</text></svg>" />
+<style>
+:root{
+  --bg:#15170f; --surface:#1c1f17; --surface-2:#23261b; --line:#33361f;
+  --text:#e9e8df; --text-muted:#a3a596; --text-faint:#6d6f60;
+  --accent:#5fd6c5; --accent-soft:#1e3733; --accent-text:#8fe9dc;
+  --warn:#e0a458; --warn-soft:#332711; --radius:10px;
+  --mono:ui-monospace,"SF Mono",Consolas,monospace;
+  --sans:-apple-system,"Segoe UI",ui-sans-serif,system-ui,sans-serif;
+}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);}
+.wrap{max-width:760px;margin:0 auto;padding:28px 20px 60px;}
+h1{font-size:26px;font-weight:600;margin:0 0 4px;}
+.dek{color:var(--text-muted);font-size:14px;margin:0 0 24px;line-height:1.6;}
+label{font-size:12px;color:var(--text-muted);display:block;margin-bottom:6px;}
+textarea{width:100%;font-family:var(--sans);font-size:14px;padding:10px 12px;border:1px solid var(--line);
+  border-radius:8px;background:var(--surface);color:var(--text);resize:vertical;}
+button{font-family:var(--sans);font-size:14px;padding:12px 16px;border-radius:8px;border:1px solid var(--line);
+  background:var(--surface);color:var(--text);cursor:pointer;}
+button:hover{border-color:var(--accent);}
+button:disabled{opacity:.5;cursor:default;}
+#bot-btn{width:100%;margin:10px 0 12px;background:var(--accent-soft);color:var(--accent-text);border-color:var(--accent-soft);font-weight:600;}
+#status{font-family:var(--mono);font-size:12px;color:var(--text-faint);margin-bottom:14px;min-height:16px;}
+#summary{font-size:13px;color:var(--text-muted);margin-bottom:10px;}
+#list{display:flex;flex-direction:column;gap:8px;}
+.row{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);
+  border-radius:8px;padding:12px 14px;cursor:pointer;transition:border-color .15s;}
+.row:hover{border-color:var(--accent);}
+.row .meta{flex:1;min-width:0;}
+.row .title{font-weight:600;font-size:15px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.row .sub{font-size:11.5px;color:var(--text-faint);margin:2px 0 0;font-family:var(--mono);}
+.badge{font-family:var(--mono);font-size:11px;padding:3px 10px;border-radius:12px;background:var(--accent-soft);color:var(--accent-text);white-space:nowrap;}
+.warnbox{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:10px 14px;font-size:13px;margin-bottom:14px;display:none;}
+#errors{font-family:var(--mono);font-size:11px;color:var(--warn);margin-top:14px;white-space:pre-wrap;}
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+<div class="wrap">
+  <h1>Navigateur vidéo 3D immersif</h1>
+  <p class="dek">Collez une liste de pages, lancez le bot, puis cliquez une vignette pour entrer directement en immersif. Les vidéos 2D sont écartées automatiquement ; la meilleure résolution est toujours sélectionnée.</p>
+
+  <div id="noxr" class="warnbox">WebXR indisponible dans ce navigateur — ouvrez cette page dans le navigateur du Quest 3.</div>
+
+  <label for="pages">Pages à explorer (une URL par ligne)</label>
+  <textarea id="pages" rows="4" placeholder="https://exemple.com/voyages&#10;https://exemple.com/expeditions"></textarea>
+  <button id="bot-btn">Lancer le bot — découvrir les vidéos</button>
+  <div id="status">Bot inactif</div>
+  <div id="summary">Aucune vidéo découverte — lancez le bot, puis cliquez une vignette pour lancer l'immersif</div>
+  <div id="list"></div>
+  <div id="errors"></div>
+</div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

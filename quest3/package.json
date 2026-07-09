@@ -1,0 +1,22 @@
+{
+  "name": "quest3-video-browser",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Navigateur vidéo 3D immersif pour Quest 3 — serveur de découverte/détection/streaming + client WebXR",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "detect": "node src/cli.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  },
+  "devDependencies": {
+    "three": "^0.165.0"
+  }
+}

@@ -1,0 +1,374 @@
+<title>Quest 3 immersive video browser — spec</title>
+<style>
+:root{
+  --bg:#f6f5f2;
+  --surface:#ffffff;
+  --surface-2:#edece7;
+  --line:#dcdad3;
+  --text:#1c1e1a;
+  --text-muted:#63665f;
+  --text-faint:#94968e;
+  --accent:#0f7d72;
+  --accent-soft:#dbeeec;
+  --accent-text:#0a5951;
+  --warn:#a8631f;
+  --warn-soft:#f3e6d5;
+  --radius:10px;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+  --sans: -apple-system, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --display: "Avenir Next", -apple-system, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#15170f;
+    --surface:#1c1f17;
+    --surface-2:#23261b;
+    --line:#33361f;
+    --text:#e9e8df;
+    --text-muted:#a3a596;
+    --text-faint:#6d6f60;
+    --accent:#5fd6c5;
+    --accent-soft:#1e3733;
+    --accent-text:#8fe9dc;
+    --warn:#e0a458;
+    --warn-soft:#332711;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15170f;
+  --surface:#1c1f17;
+  --surface-2:#23261b;
+  --line:#33361f;
+  --text:#e9e8df;
+  --text-muted:#a3a596;
+  --text-faint:#6d6f60;
+  --accent:#5fd6c5;
+  --accent-soft:#1e3733;
+  --accent-text:#8fe9dc;
+  --warn:#e0a458;
+  --warn-soft:#332711;
+}
+:root[data-theme="light"]{
+  --bg:#f6f5f2;
+  --surface:#ffffff;
+  --surface-2:#edece7;
+  --line:#dcdad3;
+  --text:#1c1e1a;
+  --text-muted:#63665f;
+  --text-faint:#94968e;
+  --accent:#0f7d72;
+  --accent-soft:#dbeeec;
+  --accent-text:#0a5951;
+  --warn:#a8631f;
+  --warn-soft:#f3e6d5;
+}
+*{box-sizing:border-box;}
+body{margin:0;}
+.doc{font-family:var(--sans); color:var(--text); max-width:900px; margin:0 auto; padding:1rem 0 4rem;}
+.kicker{font-family:var(--mono); font-size:12px; letter-spacing:0.08em; text-transform:uppercase; color:var(--accent-text); background:var(--accent-soft); display:inline-block; padding:3px 10px; border-radius:20px; margin-bottom:1rem;}
+h1{font-family:var(--display); font-size:34px; font-weight:600; line-height:1.15; letter-spacing:-0.01em; text-wrap:balance; margin:0 0 0.5rem;}
+.dek{font-size:16px; color:var(--text-muted); max-width:60ch; line-height:1.6; margin:0 0 2.5rem;}
+h2{font-family:var(--display); font-size:20px; font-weight:600; letter-spacing:-0.005em; text-wrap:balance; margin:0 0 0.9rem; display:flex; align-items:baseline; gap:10px;}
+h2 .num{font-family:var(--mono); font-size:13px; color:var(--text-faint); font-weight:500;}
+h3{font-size:14px; font-weight:600; margin:1.4rem 0 0.5rem; color:var(--text);}
+p{font-size:15px; line-height:1.7; max-width:68ch; margin:0 0 0.9rem; color:var(--text);}
+section{margin-bottom:2.75rem; padding-bottom:2.75rem; border-bottom:1px solid var(--line);}
+section:last-child{border-bottom:none;}
+.grid-toc{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:2.5rem;}
+.grid-toc a{font-family:var(--mono); font-size:12.5px; color:var(--text-muted); text-decoration:none; padding:9px 12px; background:var(--surface); border:1px solid var(--line); border-radius:8px; transition:border-color .15s;}
+.grid-toc a:hover{border-color:var(--accent);}
+
+.arch{display:grid; grid-template-columns:1fr auto 1fr; gap:16px; align-items:stretch; margin:1.2rem 0 1.6rem;}
+.arch-box{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:16px 18px;}
+.arch-box .label{font-family:var(--mono); font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--text-faint); margin-bottom:8px;}
+.arch-box ul{margin:0; padding-left:18px; font-size:13.5px; color:var(--text-muted); line-height:1.65;}
+.arch-arrow{display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:12px; color:var(--accent-text); writing-mode:vertical-rl; text-orientation:mixed;}
+
+table{border-collapse:collapse; width:100%; font-size:13.5px;}
+th{text-align:left; font-family:var(--mono); font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--text-faint); font-weight:500; padding:8px 12px; border-bottom:1px solid var(--line);}
+td{padding:9px 12px; border-bottom:1px solid var(--line); color:var(--text); vertical-align:top;}
+tr:last-child td{border-bottom:none;}
+.tbl-wrap{overflow-x:auto; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface);}
+code, .mono{font-family:var(--mono); font-size:0.92em; background:var(--surface-2); padding:1px 6px; border-radius:5px;}
+
+.pill{display:inline-flex; align-items:center; font-family:var(--mono); font-size:11.5px; padding:2px 9px; border-radius:20px; white-space:nowrap;}
+.pill.ok{background:var(--accent-soft); color:var(--accent-text);}
+.pill.off{background:var(--surface-2); color:var(--text-faint);}
+
+.steps{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px;}
+.steps li{display:grid; grid-template-columns:28px 1fr; gap:12px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:12px 14px;}
+.steps .n{font-family:var(--mono); font-size:12px; color:var(--accent-text); background:var(--accent-soft); border-radius:6px; height:22px; width:22px; display:flex; align-items:center; justify-content:center; margin-top:1px;}
+.steps h4{margin:0 0 3px; font-size:14px; font-weight:600;}
+.steps p{margin:0; font-size:13.5px; color:var(--text-muted);}
+
+.risks{display:flex; flex-direction:column; gap:8px;}
+.risk{display:grid; grid-template-columns:auto 1fr; gap:12px; padding:11px 14px; background:var(--warn-soft); border-radius:var(--radius);}
+.risk .tag{font-family:var(--mono); font-size:11px; color:var(--warn); align-self:start; padding-top:2px;}
+.risk p{margin:0; font-size:13.5px; color:var(--text);}
+
+.device{background:#0c0d0a; border-radius:26px; padding:14px; box-shadow:0 0 0 1px var(--line); max-width:640px; margin:0 auto;}
+.device .bezel{background:var(--surface); border-radius:16px; overflow:hidden; border:1px solid var(--line);}
+.device .screen{padding:20px 22px 24px;}
+.device .chrome{display:flex; align-items:center; gap:6px; padding:10px 14px; background:var(--surface-2); font-family:var(--mono); font-size:10.5px; color:var(--text-faint);}
+.device .dot{width:7px; height:7px; border-radius:50%; background:var(--line);}
+
+input[type="text"], textarea{width:100%; font-family:var(--sans); font-size:13.5px; padding:7px 10px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--text);}
+textarea{resize:vertical;}
+button{font-family:var(--sans); font-size:13px; padding:8px 12px; border-radius:7px; border:1px solid var(--line); background:var(--surface); color:var(--text); cursor:pointer;}
+button:hover{border-color:var(--accent);}
+button:disabled{opacity:.5; cursor:default;}
+input[type="range"]{width:100%;}
+</style>
+
+<div class="doc">
+<h2 class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;">Spécification technique pour un navigateur et lecteur vidéo 3D immersif sur Quest 3, avec architecture serveur, matrice de détection de format, prototype d'interface intégré et plan de construction</h2>
+
+<span class="kicker">Spec — v0.1</span>
+<h1>Navigateur vidéo 3D immersif — Quest 3</h1>
+<p class="dek">Coller une liste de pages, laisser un bot y découvrir les vidéos 3D qu'elles contiennent, et les lire en immersif sur le casque — sans jamais télécharger de fichier, toujours à la meilleure résolution disponible. Ce document couvre l'architecture, la détection de format, l'interface, et l'ordre de construction.</p>
+
+<div class="grid-toc">
+  <a href="#architecture">1. Architecture</a>
+  <a href="#detection">2. Détection de format</a>
+  <a href="#flux">3. Flux utilisateur</a>
+  <a href="#player">4. Player WebXR</a>
+  <a href="#controles">5. Barre de contrôle</a>
+  <a href="#plan">6. Plan de construction</a>
+  <a href="#risques">7. Risques connus</a>
+</div>
+
+<section id="architecture">
+  <h2><span class="num">01</span>Architecture</h2>
+  <p>Le laptop Windows fait tout le travail lourd — découverte, détection, résolution de flux. Le Quest 3 ne fait que du rendu WebXR d'un flux déjà qualifié, servi en local via le navigateur intégré du casque, sans app native à installer.</p>
+  <div class="arch">
+    <div class="arch-box">
+      <div class="label">Serveur — laptop Windows</div>
+      <ul>
+        <li>Bot de découverte (crawl des pages)</li>
+        <li>Détection de format (<span class="mono">yt-dlp</span> + <span class="mono">ffprobe</span>)</li>
+        <li>Filtrage 3D-only</li>
+        <li>Sélection meilleure résolution</li>
+        <li>Proxy de streaming (pas de fichier persistant)</li>
+      </ul>
+    </div>
+    <div class="arch-arrow">WiFi local</div>
+    <div class="arch-box">
+      <div class="label">Client — navigateur Quest 3</div>
+      <ul>
+        <li>Page de liste (2D, hors immersion)</li>
+        <li>Session WebXR (Three.js)</li>
+        <li><span class="mono">referenceSpace: 'local'</span> fixé en dur</li>
+        <li>Projection par format (sphère, demi-sphère, plan stéréo)</li>
+        <li>Barre de contrôle en immersif</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="detection">
+  <h2><span class="num">02</span>Détection de format</h2>
+  <p>Chaque page listée est crawlée pour en extraire les vidéos, qui passent ensuite par la détection ci-dessous. Toute vidéo classée <span class="mono">2D</span> est écartée avant d'atteindre la liste finale — jamais affichée, jamais streamée.</p>
+  <div class="tbl-wrap">
+  <table>
+    <tr><th>Format</th><th>Signal principal</th><th>Repli si absent</th><th>Projection appliquée</th></tr>
+    <tr><td><span class="pill ok">VR180</span></td><td>métadonnées <span class="mono">sv3d</span> (mp4)</td><td>ratio + tag titre/URL</td><td>demi-sphère stéréo</td></tr>
+    <tr><td><span class="pill ok">360° mono</span></td><td>métadonnées <span class="mono">st3d</span></td><td>ratio 2:1</td><td>sphère complète</td></tr>
+    <tr><td><span class="pill ok">360° stéréo</span></td><td><span class="mono">StereoMode</span> (WebM/MKV)</td><td>ratio 2:1 + tag titre</td><td>sphère, texture top-bottom</td></tr>
+    <tr><td><span class="pill ok">SBS 3D</span></td><td>tag titre/URL</td><td>symétrie des moitiés d'image</td><td>plan, UV découpées gauche/droite</td></tr>
+    <tr><td><span class="pill off">2D</span></td><td>aucun signal ci-dessus</td><td>—</td><td>écartée du pipeline</td></tr>
+  </table>
+  </div>
+  <h3>Sélection de résolution</h3>
+  <p>Formats <span class="mono">yt-dlp</span> triés par hauteur/bitrate ; sur un manifeste HLS/DASH, le rendition le plus haut est retenu explicitement plutôt que laissé à l'adaptive bitrate du lecteur.</p>
+</section>
+
+<section id="flux">
+  <h2><span class="num">03</span>Flux utilisateur</h2>
+  <p>Prototype d'interface interactif — cliquez le bot puis une vignette pour voir l'enchaînement réel.</p>
+  <div class="device">
+    <div class="bezel">
+      <div class="chrome"><span class="dot"></span><span class="dot"></span><span class="dot"></span>&nbsp;quest-browser · local:8080</div>
+      <div class="screen" id="proto-root"></div>
+    </div>
+  </div>
+</section>
+
+<section id="player">
+  <h2><span class="num">04</span>Player WebXR</h2>
+  <ul class="steps" style="list-style:none;">
+    <li><div class="n">1</div><div><h4>Entrée immersive directe</h4><p>Le clic sur une vignette appelle <span class="mono">navigator.xr.requestSession('immersive-vr')</span> directement — pas d'écran de choix intermédiaire.</p></div></li>
+    <li><div class="n">2</div><div><h4>Reference space fixe</h4><p><span class="mono">requiredFeatures: ['local']</span> toujours imposé en dur — équivalent du mode stationnaire, aucune négociation avec l'utilisateur.</p></div></li>
+    <li><div class="n">3</div><div><h4>Géométrie par format</h4><p>Sphère inversée pour le 360°, demi-sphère pour VR180, plan simple à UV divisées pour le SBS — la texture vidéo est mappée selon la classification du composant 2.</p></div></li>
+    <li><div class="n">4</div><div><h4>Source vidéo</h4><p>Le <span class="mono">&lt;video&gt;</span> utilisé comme texture Three.js pointe vers l'URL déjà résolue à la meilleure résolution — aucune logique adaptive côté client.</p></div></li>
+  </ul>
+</section>
+
+<section id="controles">
+  <h2><span class="num">05</span>Barre de contrôle immersive</h2>
+  <p>Panneau ancré en bas du champ de vision pendant la lecture, quatre actions minimum :</p>
+  <div class="tbl-wrap">
+  <table>
+    <tr><th>Contrôle</th><th>Action</th></tr>
+    <tr><td>Seek bar</td><td>Avance/recul dans la vidéo courante, temps courant/total affichés</td></tr>
+    <tr><td>Lecture / pause</td><td>Bascule l'état de lecture sans quitter l'immersion</td></tr>
+    <tr><td>Suivant</td><td>Passe à l'élément suivant de la file filtrée, sans repasser par la liste 2D</td></tr>
+    <tr><td>Quitter</td><td>Ferme la session WebXR, retour à la liste</td></tr>
+  </table>
+  </div>
+</section>
+
+<section id="plan">
+  <h2><span class="num">06</span>Plan de construction</h2>
+  <ol class="steps" style="list-style:none;">
+    <li><div class="n">1</div><div><h4>Détection seule (CLI)</h4><p>Script sans UI — valider <span class="mono">yt-dlp</span> + <span class="mono">ffprobe</span> + heuristique sur 5-10 vraies URLs, mesurer faux positifs/négatifs.</p></div></li>
+    <li><div class="n">2</div><div><h4>Bot de découverte + API</h4><p>Crawl des pages listées, extraction des liens vidéo, filtrage 3D-only, exposition JSON via une petite API locale.</p></div></li>
+    <li><div class="n">3</div><div><h4>Player WebXR minimal</h4><p>Une seule projection d'abord (360° mono, la plus simple), <span class="mono">'local'</span> en dur, valider laptop → Quest bout-en-bout.</p></div></li>
+    <li><div class="n">4</div><div><h4>Projections restantes</h4><p>VR180, SBS, 360° stéréo — ajoutées une à une, testées sur casque à chaque étape.</p></div></li>
+    <li><div class="n">5</div><div><h4>UI + playlist automatique</h4><p>Brancher le prototype ci-dessus sur l'API réelle ; enchaînement auto en fin de lecture.</p></div></li>
+    <li><div class="n">6</div><div><h4>Streaming sans fichier</h4><p>Vérifier qu'aucun fichier temporaire persistant n'est créé ; gérer CORS via proxy si nécessaire.</p></div></li>
+  </ol>
+</section>
+
+<section id="risques" style="border-bottom:none; margin-bottom:0;">
+  <h2><span class="num">07</span>Risques connus</h2>
+  <div class="risks">
+    <div class="risk"><div class="tag">DRM</div><p>Contenu protégé Widevine : hors scope, aucun contournement légal possible.</p></div>
+    <div class="risk"><div class="tag">Heuristique</div><p>Layouts exotiques sans métadonnées ni tag peuvent être mal classés — prévoir un réglage manuel de la projection en dernier recours.</p></div>
+    <div class="risk"><div class="tag">CORS</div><p>Certains sites bloqueront l'accès direct depuis le Quest, nécessitant un proxy ffmpeg côté laptop (coût CPU additionnel).</p></div>
+  </div>
+</section>
+
+</div>
+
+<script>
+(function(){
+  const projections = {
+    "VR180": "Projection : demi-sphère stéréo",
+    "360°": "Projection : sphère complète",
+    "SBS 3D": "Projection : plan stéréo (yeux séparés)",
+  };
+  const discoveredByPage = {
+    "https://exemple.com/voyages": [
+      { title: "Randonnée volcan", type: "VR180", res: "4K", conf: "métadonnées sv3d" },
+      { title: "Visite appartement", type: "2D", res: "1080p", conf: "aucun signal 3D" },
+    ],
+    "https://exemple.com/expeditions": [
+      { title: "Concert salle pleine", type: "360°", res: "5.7K", conf: "métadonnées st3d" },
+    ],
+    "https://exemple.com/blog/plongee-2024": [
+      { title: "Plongée récif", type: "SBS 3D", res: "2.7K", conf: "ratio image + titre" },
+    ],
+  };
+  const badgeColors = {
+    "VR180": { bg: "var(--accent-soft)", fg: "var(--accent-text)" },
+    "360°": { bg: "var(--accent-soft)", fg: "var(--accent-text)" },
+    "SBS 3D": { bg: "var(--accent-soft)", fg: "var(--accent-text)" },
+  };
+
+  const root = document.getElementById("proto-root");
+  root.innerHTML = `
+    <div id="browse-view">
+      <label style="font-size:12px;color:var(--text-muted);display:block;margin-bottom:5px;">Pages à explorer</label>
+      <textarea id="url-list" rows="3" style="margin-bottom:8px;">https://exemple.com/voyages
+https://exemple.com/expeditions
+https://exemple.com/blog/plongee-2024</textarea>
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <button id="bot-btn" style="flex:1;">Lancer le bot — découvrir les vidéos</button>
+      </div>
+      <div id="bot-status" style="font-size:11.5px;color:var(--text-faint);margin-bottom:10px;">Bot inactif</div>
+      <div id="summary" style="font-size:12.5px;color:var(--text-muted);margin-bottom:8px;">Aucune vidéo découverte — cliquez une vignette pour lancer l'immersif</div>
+      <div id="video-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+    </div>
+    <div id="player-view" style="display:none;">
+      <div style="background:var(--surface-2);border-radius:8px;aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;margin-bottom:10px;position:relative;">
+        <span style="font-size:12px;color:var(--text-faint);">session immersive — projection auto</span>
+        <div style="position:absolute;top:8px;left:8px;display:flex;gap:6px;">
+          <span id="player-badge" style="font-size:11px;padding:2px 8px;border-radius:12px;">VR180</span>
+          <span id="queue-pos" style="font-size:11px;color:var(--text-faint);">1/1</span>
+        </div>
+      </div>
+      <p style="font-weight:600;font-size:13.5px;margin:0 0 2px;" id="p-title"></p>
+      <p style="font-size:12px;color:var(--text-muted);margin:0 0 10px;" id="p-mode"></p>
+      <div style="background:var(--surface-2);border-radius:8px;padding:8px 10px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+          <span style="font-size:10.5px;color:var(--text-faint);">0:12</span>
+          <input type="range" min="0" max="100" value="8" style="flex:1;" />
+          <span style="font-size:10.5px;color:var(--text-faint);">2:34</span>
+        </div>
+        <div style="display:flex;justify-content:center;gap:16px;">
+          <button id="exit-btn" style="width:30px;height:30px;padding:0;">×</button>
+          <button id="pp-btn" style="width:36px;height:36px;padding:0;">❚❚</button>
+          <button id="next-btn" style="width:30px;height:30px;padding:0;">▶▶</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  let videos = [];
+  let queueIndex = 0;
+  const list = root.querySelector("#video-list");
+
+  function render(){
+    list.innerHTML = "";
+    videos.forEach(v => {
+      const c = badgeColors[v.type];
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:8px 10px;cursor:pointer;";
+      row.innerHTML = `<div style="flex:1;min-width:0;"><p style="font-weight:600;font-size:13px;margin:0;">${v.title}</p><p style="font-size:10.5px;color:var(--text-faint);margin:0;">${v.conf} · ${v.res}</p></div><span style="font-size:10.5px;padding:2px 8px;border-radius:10px;background:${c.bg};color:${c.fg};">${v.type}</span>`;
+      row.addEventListener("click", () => openPlayer(v));
+      list.appendChild(row);
+    });
+  }
+
+  function openPlayer(v){
+    queueIndex = videos.indexOf(v);
+    root.querySelector("#browse-view").style.display = "none";
+    root.querySelector("#player-view").style.display = "block";
+    root.querySelector("#p-title").textContent = v.title;
+    root.querySelector("#p-mode").textContent = projections[v.type] + " — " + v.res;
+    root.querySelector("#queue-pos").textContent = (queueIndex+1) + "/" + videos.length;
+    const badge = root.querySelector("#player-badge");
+    const c = badgeColors[v.type];
+    badge.textContent = v.type;
+    badge.style.background = c.bg;
+    badge.style.color = c.fg;
+  }
+
+  root.querySelector("#exit-btn").addEventListener("click", () => {
+    root.querySelector("#player-view").style.display = "none";
+    root.querySelector("#browse-view").style.display = "block";
+  });
+  root.querySelector("#next-btn").addEventListener("click", () => {
+    if (videos.length) openPlayer(videos[(queueIndex+1) % videos.length]);
+  });
+
+  root.querySelector("#bot-btn").addEventListener("click", () => {
+    const status = root.querySelector("#bot-status");
+    const summary = root.querySelector("#summary");
+    const btn = root.querySelector("#bot-btn");
+    const pages = root.querySelector("#url-list").value.split("\n").map(p=>p.trim()).filter(Boolean);
+    btn.disabled = true;
+    videos = [];
+    render();
+    let done = 0, skipped = 0;
+    status.textContent = `Bot en cours — page 1/${pages.length}...`;
+    pages.forEach((page, i) => {
+      setTimeout(() => {
+        (discoveredByPage[page] || []).forEach(v => {
+          if (v.type === "2D") { skipped++; return; }
+          videos.push(v);
+        });
+        done++;
+        render();
+        if (done < pages.length) {
+          status.textContent = `Bot en cours — page ${done+1}/${pages.length}...`;
+        } else {
+          status.textContent = `Bot terminé — ${pages.length} pages explorées`;
+          summary.textContent = `${videos.length} vidéos 3D retenues (${skipped} vidéo 2D ignorée), résolution max sélectionnée`;
+          btn.disabled = false;
+        }
+      }, (i+1) * 700);
+    });
+  });
+})();
+</script>
