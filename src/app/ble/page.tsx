@@ -21,16 +21,13 @@ import {
 } from 'lucide-react';
 import { CommandConsole } from '@/components/ble/command-console';
 import { DeviceCard } from '@/components/ble/device-card';
-import { HeartRatePanel } from '@/components/ble/heart-rate-panel';
 import { PatternPanel } from '@/components/ble/pattern-panel';
 import { useBleManager } from '@/hooks/use-ble-manager';
-import { useHeartRate } from '@/hooks/use-heart-rate';
 import { usePatternPlayer } from '@/hooks/use-pattern-player';
 
 export default function BleControlPage() {
   const manager = useBleManager();
   const player = usePatternPlayer(manager.setPatternIntensity);
-  const heartRate = useHeartRate();
   const [customService, setCustomService] = useState('');
   const [connecting, setConnecting] = useState(false);
 
@@ -123,7 +120,6 @@ export default function BleControlPage() {
 
           <div className="space-y-4">
             <PatternPanel player={player} targetCount={patternTargets} />
-            <HeartRatePanel monitor={heartRate} player={player} />
           </div>
         </div>
       </main>
