@@ -12,14 +12,22 @@
  * - Enchaînement automatique en fin de lecture (spec §06 plan, étape 5).
  */
 import * as THREE from "three";
+import { XRControllerModelFactory } from "./vendor/jsm/webxr/XRControllerModelFactory.js";
 
 const LAYER_LEFT = 1;
 const LAYER_RIGHT = 2;
+// le centre de la texture équirect doit être devant l'utilisateur (-Z) :
+// même rotation que les exemples officiels three.js (video_panorama, webxr_vr_video)
+const FACE_FRONT = -Math.PI / 2;
+const PANEL_HIDE_DELAY_MS = 4000;
 
 let renderer = null;
 let scene, camera, videoEl, texture;
 let eyeMeshes = [];
 let panel, panelCtx, panelTexture, panelRegions;
+let panelHover = null; // { px, py, region } — pointé par une manette
+let panelShown = true;
+let panelWakeAt = 0; // dernier réveil (ms) pour l'auto-masquage
 let controllers = [];
 let queue = [];
 let queueIndex = 0;
@@ -51,6 +59,10 @@ export async function enterImmersive(videos, startIndex, onExit) {
   renderer.xr.setReferenceSpaceType("local");
   await renderer.xr.setSession(session);
   session.addEventListener("end", handleSessionEnd);
+  // casque retiré → pause (bonne pratique des players VR)
+  session.addEventListener("visibilitychange", () => {
+    if (session.visibilityState !== "visible") videoEl.pause();
+  });
 
   buildStage();
   await playIndex(queueIndex);
@@ -84,6 +96,7 @@ function buildStage() {
 
   buildPanel();
 
+  const modelFactory = new XRControllerModelFactory();
   controllers = [0, 1].map((i) => {
     // getController renvoie le même objet d'une session à l'autre :
     // purge écouteur et rayon précédents avant de ré-attacher
@@ -97,6 +110,14 @@ function buildStage() {
     );
     c.add(ray);
     scene.add(c);
+    // modèle 3D officiel de la manette (profil chargé en ligne ; sans réseau,
+    // le rayon seul reste visible — échec sans conséquence)
+    try {
+      const grip = renderer.xr.getControllerGrip(i);
+      grip.clear();
+      grip.add(modelFactory.createControllerModel(grip));
+      scene.add(grip);
+    } catch { /* cosmétique uniquement */ }
     return c;
   });
 }
@@ -125,6 +146,7 @@ async function playIndex(i) {
     videoEl.muted = true; // autoplay refusé avec son → on lance muet
     await videoEl.play().catch(() => {});
   }
+  wakePanel();
   drawPanel();
 }
 
@@ -145,6 +167,7 @@ function buildProjection(item, tex) {
   if (type === "360") {
     const geo = new THREE.SphereGeometry(500, 64, 48);
     geo.scale(-1, 1, 1);
+    geo.rotateY(FACE_FRONT);
     return [makeMesh(geo, tex, 0)];
   }
 
@@ -152,6 +175,7 @@ function buildProjection(item, tex) {
     const mk = (eye) => {
       const geo = new THREE.SphereGeometry(500, 64, 48);
       geo.scale(-1, 1, 1);
+      geo.rotateY(FACE_FRONT);
       remapUv(geo, layout, eye);
       return makeMesh(geo, tex, eye === "left" ? LAYER_LEFT : LAYER_RIGHT);
     };
@@ -163,6 +187,7 @@ function buildProjection(item, tex) {
     const mk = (eye) => {
       const geo = new THREE.SphereGeometry(500, 64, 48, Math.PI / 2, Math.PI);
       geo.scale(-1, 1, 1);
+      geo.rotateY(FACE_FRONT);
       remapUv(geo, layout, eye);
       return makeMesh(geo, tex, eye === "left" ? LAYER_LEFT : LAYER_RIGHT);
     };
@@ -178,7 +203,8 @@ function buildProjection(item, tex) {
     const geo = new THREE.PlaneGeometry(H * aspect, H);
     remapUv(geo, layout, eye);
     const mesh = makeMesh(geo, tex, eye === "left" ? LAYER_LEFT : LAYER_RIGHT);
-    mesh.position.set(0, 1.4, -3);
+    // reference space 'local' : l'origine est à hauteur de tête, pas au sol
+    mesh.position.set(0, 0, -3);
     return mesh;
   };
   return [mk("left"), mk("right")];
@@ -237,6 +263,8 @@ function buildPanel() {
   panel.position.set(0, -0.42, -1.1);
   panel.rotation.x = -0.35;
   camera.add(panel);
+  panelHover = null;
+  wakePanel();
   drawPanel();
 }
 
@@ -270,7 +298,8 @@ function drawPanel() {
   const dur = videoEl?.duration;
   const cur = videoEl?.currentTime ?? 0;
   const frac = Number.isFinite(dur) && dur > 0 ? cur / dur : 0;
-  ctx.fillStyle = "#3a3d2e";
+  const seekHover = panelHover?.region === "seek";
+  ctx.fillStyle = seekHover ? "#4a4d3a" : "#3a3d2e";
   roundRect(ctx, seek.x, seek.y, seek.w, seek.h, 7);
   ctx.fill();
   ctx.fillStyle = "#5fd6c5";
@@ -291,11 +320,17 @@ function drawPanel() {
   ctx.font = "600 34px sans-serif";
   ctx.textAlign = "center";
   for (const b of buttons) {
-    ctx.fillStyle = "#23261b";
+    const hovered = panelHover?.region === b.id;
+    ctx.fillStyle = hovered ? "#1e3733" : "#23261b";
     ctx.beginPath();
-    ctx.arc(b.cx, by, 34, 0, Math.PI * 2);
+    ctx.arc(b.cx, by, hovered ? 38 : 34, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#e9e8df";
+    if (hovered) {
+      ctx.strokeStyle = "#5fd6c5";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    ctx.fillStyle = hovered ? "#8fe9dc" : "#e9e8df";
     ctx.fillText(b.label, b.cx, by + 12);
   }
   ctx.textAlign = "left";
@@ -304,7 +339,27 @@ function drawPanel() {
     seek: { x: seek.x, y: seek.y - 18, w: seek.w, h: seek.h + 36 },
     buttons: buttons.map((b) => ({ id: b.id, x: b.cx - 44, y: by - 44, w: 88, h: 88 })),
   };
+
+  // curseur : point à l'endroit visé par la manette
+  if (panelHover) {
+    ctx.fillStyle = "#5fd6c5";
+    ctx.beginPath();
+    ctx.arc(panelHover.px, panelHover.py, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(18,20,15,0.9)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
   panelTexture.needsUpdate = true;
+}
+
+function regionAt(px, py) {
+  const s = panelRegions?.seek;
+  if (s && px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) return "seek";
+  for (const b of panelRegions?.buttons ?? []) {
+    if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) return b.id;
+  }
+  return null;
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -318,40 +373,66 @@ function truncate(s, n) {
 
 // --- Interaction contrôleurs ----------------------------------------------------
 
-function onSelect(event) {
-  const controller = event.target;
+function pointAtPanel(controller) {
   tmpMatrix.identity().extractRotation(controller.matrixWorld);
   raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
   raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tmpMatrix);
-
   const hits = raycaster.intersectObject(panel, false);
-  if (hits.length === 0) return;
+  if (hits.length === 0) return null;
   const uv = hits[0].uv;
-  const px = uv.x * PANEL_W;
-  const py = (1 - uv.y) * PANEL_H;
+  return { px: uv.x * PANEL_W, py: (1 - uv.y) * PANEL_H };
+}
 
-  const s = panelRegions.seek;
-  if (px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) {
-    const frac = (px - s.x) / s.w;
+function onSelect(event) {
+  const wasShown = panelShown;
+  wakePanel();
+  // panneau masqué : la gâchette le fait seulement réapparaître, sans cliquer
+  if (!wasShown) return;
+
+  const p = pointAtPanel(event.target);
+  if (!p) return;
+  const region = regionAt(p.px, p.py);
+  if (region === "seek") {
+    const s = panelRegions.seek;
+    const frac = (p.px - s.x) / s.w;
     if (Number.isFinite(videoEl.duration)) videoEl.currentTime = frac * videoEl.duration;
-    return;
-  }
-  for (const b of panelRegions.buttons) {
-    if (px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) {
-      if (b.id === "exit") session?.end();
-      else if (b.id === "playpause") videoEl.paused ? videoEl.play() : videoEl.pause();
-      else if (b.id === "next") nextVideo();
-      return;
-    }
-  }
+  } else if (region === "exit") session?.end();
+  else if (region === "playpause") videoEl.paused ? videoEl.play() : videoEl.pause();
+  else if (region === "next") nextVideo();
 }
 
 // --- Boucle et sortie -------------------------------------------------------------
 
 let lastPanelDraw = 0;
 
+function wakePanel() {
+  panelWakeAt = performance.now();
+  panelShown = true;
+}
+
 function renderFrame(time) {
-  if (time - lastPanelDraw > 400) {
+  // survol : première manette qui pointe le panneau
+  let hover = null;
+  if (panelShown) {
+    for (const c of controllers) {
+      const p = pointAtPanel(c);
+      if (p) { hover = { ...p, region: regionAt(p.px, p.py) }; break; }
+    }
+  }
+  const hoverChanged = (hover?.region ?? null) !== (panelHover?.region ?? null);
+  panelHover = hover;
+  if (hover) wakePanel(); // pointer le panneau le maintient affiché
+
+  // auto-masquage après inactivité (reste affiché en pause)
+  if (panelShown && videoEl && !videoEl.paused && performance.now() - panelWakeAt > PANEL_HIDE_DELAY_MS) {
+    panelShown = false;
+  }
+  // fondu vers l'état cible
+  const target = panelShown ? 1 : 0;
+  panel.material.opacity += (target - panel.material.opacity) * 0.18;
+  panel.visible = panel.material.opacity > 0.02;
+
+  if (panel.visible && (hover || hoverChanged || time - lastPanelDraw > 400)) {
     drawPanel();
     lastPanelDraw = time;
   }
