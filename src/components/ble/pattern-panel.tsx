@@ -188,16 +188,18 @@ export function PatternPanel({ player, targetCount }: PatternPanelProps) {
             <span className="text-sm text-muted-foreground">Boucle</span>
           </div>
           <div className="flex min-w-40 flex-1 items-center gap-2">
-            <span className="text-sm text-muted-foreground">Vitesse</span>
+            <span className="text-sm text-muted-foreground" title="×0.05 = 20 fois plus lent">
+              Vitesse
+            </span>
             <Slider
               value={[player.state.speed]}
-              min={0.25}
+              min={0.05}
               max={4}
-              step={0.25}
+              step={0.05}
               onValueChange={([v]) => player.setSpeed(v)}
             />
-            <span className="w-10 text-sm text-muted-foreground">
-              ×{player.state.speed}
+            <span className="w-12 text-sm text-muted-foreground">
+              ×{Number(player.state.speed.toFixed(2))}
             </span>
           </div>
         </div>
@@ -256,7 +258,7 @@ export function PatternPanel({ player, targetCount }: PatternPanelProps) {
                       className="h-8 w-20 text-xs"
                       type="number"
                       min={50}
-                      max={10000}
+                      max={60000}
                       step={50}
                       value={step.ms}
                       onChange={(e) =>
