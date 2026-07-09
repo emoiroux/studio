@@ -248,13 +248,13 @@ export async function ffprobeUrl(url, { timeoutMs = 45_000 } = {}) {
  * extrait une frame en niveaux de gris et compare la moitié gauche à la droite.
  * Deux vues stéréo quasi identiques → erreur moyenne faible.
  */
-export async function checkHalfSymmetry(url, { timeoutMs = 45_000 } = {}) {
+export async function checkHalfSymmetry(url, { timeoutMs = 45_000, atSeconds = 5 } = {}) {
   const W = 64, H = 64;
   const res = await new Promise((resolve) => {
     import("node:child_process").then(({ execFile }) => {
       execFile(
         "ffmpeg",
-        ["-v", "error", "-ss", "5", "-i", url, "-frames:v", "1",
+        ["-v", "error", "-ss", String(atSeconds), "-i", url, "-frames:v", "1",
          "-vf", `scale=${W}:${H}`, "-pix_fmt", "gray", "-f", "rawvideo", "-"],
         { timeout: timeoutMs, maxBuffer: 1024 * 1024, encoding: "buffer" },
         (error, stdout) => resolve(error ? null : stdout)
@@ -263,23 +263,29 @@ export async function checkHalfSymmetry(url, { timeoutMs = 45_000 } = {}) {
   });
   if (!res || res.length < W * H) return null;
 
-  let sumLR = 0, sumTB = 0;
+  // Uniquement gauche/droite (la spec ne prévoit ce repli que pour le SBS) :
+  // la similarité haut/bas est un signal trop faible (ciels, dégradés…).
+  let sumLR = 0, sumTB = 0, sum = 0;
   const half = W / 2;
   for (let y = 0; y < H; y++) {
-    for (let x = 0; x < half; x++) {
-      sumLR += Math.abs(res[y * W + x] - res[y * W + x + half]);
-    }
+    for (let x = 0; x < half; x++) sumLR += Math.abs(res[y * W + x] - res[y * W + x + half]);
   }
   for (let y = 0; y < H / 2; y++) {
-    for (let x = 0; x < W; x++) {
-      sumTB += Math.abs(res[y * W + x] - res[(y + H / 2) * W + x]);
-    }
+    for (let x = 0; x < W; x++) sumTB += Math.abs(res[y * W + x] - res[(y + H / 2) * W + x]);
   }
+  for (let i = 0; i < W * H; i++) sum += res[i];
+  const mean = sum / (W * H);
+  let dev = 0;
+  for (let i = 0; i < W * H; i++) dev += Math.abs(res[i] - mean);
+  const mad = dev / (W * H); // contraste global de la frame
   const maeLR = sumLR / (half * H);
   const maeTB = sumTB / (W * (H / 2));
-  const THRESHOLD = 10; // sur 0–255 : moitiés quasi identiques
-  if (maeLR < THRESHOLD && maeLR < maeTB) return { layout: "sbs", mae: maeLR };
-  if (maeTB < THRESHOLD && maeTB < maeLR) return { layout: "tb", mae: maeTB };
+
+  // moitiés quasi identiques, nettement plus proches que le contraste global
+  // et que la direction opposée — évite les faux positifs sur images planes
+  if (maeLR < 8 && maeLR < 0.2 * mad && maeLR < 0.5 * maeTB) {
+    return { layout: "sbs", mae: maeLR };
+  }
   return null;
 }
 
@@ -310,9 +316,13 @@ export async function probeUrl(url, { symmetryFallback = true } = {}) {
   const signals = extractSignals({ ffprobe, ytdlp, url });
   let verdict = classify(signals);
 
+  const duration = ytdlp?.duration ?? (ffprobe?.format?.duration ? Number(ffprobe.format.duration) : null);
+
   // Dernier recours SBS : symétrie des moitiés d'image (spec §02)
   if (verdict.type === "2d" && symmetryFallback && (await hasBinary("ffmpeg")) && !best.isManifest) {
-    const sym = await checkHalfSymmetry(best.url).catch(() => null);
+    // frame sondée vers 5 s, ramenée dans la vidéo si elle est plus courte
+    const atSeconds = duration ? Math.min(5, Math.max(0.3, duration * 0.4)) : 5;
+    const sym = await checkHalfSymmetry(best.url, { atSeconds }).catch(() => null);
     if (sym) {
       verdict = { type: "sbs", layout: sym.layout, reason: `symétrie des moitiés d'image (MAE ${sym.mae.toFixed(1)})` };
     }
@@ -323,7 +333,7 @@ export async function probeUrl(url, { symmetryFallback = true } = {}) {
     title: signals.title || decodeURIComponent(url.split("/").pop()?.split("?")[0] ?? url),
     width: signals.width,
     height: signals.height,
-    duration: ytdlp?.duration ?? (ffprobe?.format?.duration ? Number(ffprobe.format.duration) : null),
+    duration,
     ...verdict,
     best,
   };
